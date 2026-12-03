@@ -1,6 +1,17 @@
 Script Changes
 ==============
 
+## 2026-12-03 v0.9.0
+
+- Added `rsubmit.py -c isaac` to generate a Slurm restart script from the
+  checkpoint commands in selected PIMC logs. Run `rsubmit.py` once, then
+  submit the same restart script with `sbatch` for later allocations.
+- Restart submissions use the same allocation options as `gensubmit.py`,
+  including `--workers` and `--start-job`. For restarts, job 1 is the first
+  line of the generated restart command file.
+- Fixed `rsubmit.py --exclude` so excluded PIMC IDs are removed before the
+  restart commands are numbered.
+
 ## 2026-12-03 v0.8.0
 
 - Added `gensubmit.py -c isaac` for ISAAC-NG Open. It generates a command file

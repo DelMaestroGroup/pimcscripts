@@ -10,6 +10,7 @@
 
 import sys,os,re
 import pimcscripts.pimchelp as pimchelp
+from gensubmit import parse_submit_args, write_isaac_submission
 import argparse
 import math
 import uuid
@@ -391,8 +392,8 @@ def main():
     parser.add_argument("-e", "--exclude", action="append", type=str,\
             help="a list of PIMC ID numbers to exclude")
     parser.add_argument("-c", "--cluster", dest="cluster",\
-                        choices=['westgrid','sharcnet','scinet','vacc','local','nasa', 'parallel'],\
-            help="target cluster: [westgrid,sharcnet,scinet,vacc,local,parallel]",required=True) 
+                        choices=['westgrid','sharcnet','scinet','vacc','local','nasa','parallel','isaac'],\
+            help="target cluster", required=True)
     parser.add_argument("--time", action="store_true", dest="time", 
                       help="Prefix the binary with a timing command?") 
     parser.add_argument("-W", "--walltime", dest="walltime", type=str, 
@@ -410,7 +411,7 @@ def main():
                         default=os.getcwd(), nargs='?')
 
     # parse the command line options
-    args = parser.parse_args() 
+    args = parse_submit_args(parser)
 
     base_dir = os.path.join(args.base_dir,'')
 
@@ -433,18 +434,14 @@ def main():
     # We get either all the log files in the current directory, or just the
     # requested files by their ID number
     logFileNames  = pimc.getFileList('log',idList=args.pimcid)
-    if len(logFileNames) < 1:
+    if args.exclude:
+        logFileNames = [path for path in logFileNames
+                        if not any(cid in os.path.basename(path) for cid in args.exclude)]
+    if not logFileNames:
         print(f'No log files have been found for pattern: {dataName}.')
         sys.exit()
 
     outName += (f'-{args.label}' if args.label else '')
-
-    # If we have excluded any ID's we remove them from the list
-    if args.exclude:
-        for cid in options.exclude:
-            for n,fname in enumerate(logFileNames):
-                if cid in fname:
-                    logFileNames.pop(n)
 
     restart_commands = []
     for logFile in logFileNames:
@@ -462,9 +459,11 @@ def main():
         queue = 'broadwell'
 
 
-    if args.cluster == 'nasa':
+    if args.cluster == 'isaac':
+        write_isaac_submission(restart_commands, outName, cmd, args, restart=True)
+    elif args.cluster == 'nasa':
         nasa(restart_commands,wtime[args.cluster],outName,cmd,time=args.time,queue=queue)
-    if args.cluster == 'parallel':
+    elif args.cluster == 'parallel':
         parallel(restart_commands,wtime['local'],outName,cmd,time=args.time,queue=None)
 
     # Generate the submission script

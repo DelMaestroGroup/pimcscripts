@@ -458,38 +458,46 @@ echo "Finished run at: `date`"\n''')
 
 
 #-----------------------------------------------------------------------------
-def isaac(staticPIMCOps, numOptions, optionValue, outName, cmd, args):
+def parse_submit_args(parser):
+    """Add the shared ISAAC options and parse a submission command line."""
+    isaac_args = parser.add_argument_group('ISAAC Slurm options')
+    isaac_args.add_argument('--partition', help='Slurm partition')
+    isaac_args.add_argument('--qos', help='Slurm quality of service')
+    isaac_args.add_argument('--account', help='Slurm project account')
+    isaac_args.add_argument('--workers', type=int,
+                            help='Maximum concurrent runs (default: one per selected job)')
+    isaac_args.add_argument('--start-job', type=int, default=1,
+                            help='First command file line to run (1-based, default: 1)')
+
+    args = parser.parse_args()
+    if args.cluster == 'isaac':
+        if not (args.partition and args.qos and args.account and args.walltime):
+            parser.error('isaac requires --partition, --qos, --account and --walltime')
+        if args.workers is not None and args.workers < 1:
+            parser.error('--workers must be positive')
+    return args
+
+
+def write_isaac_submission(commands, outName, cmd, args, restart=False):
     """Write an ISAAC Slurm script with one command file line per simulation."""
-    if not 1 <= args.start_job <= numOptions:
-        sys.exit(f'--start-job must be between 1 and {numOptions} for this sweep')
-    remaining = numOptions - args.start_job + 1
+    num_jobs = len(commands)
+    if not 1 <= args.start_job <= num_jobs:
+        sys.exit(f'--start-job must be between 1 and {num_jobs} for this sweep')
+    remaining = num_jobs - args.start_job + 1
     workers = min(args.workers, remaining) if args.workers is not None else remaining
 
     lab = os.path.splitext(cmd)[0]
     name = f'isaac-{lab}{outName}'
-    command_file = f'commands-{name}.txt'
+    prefix = 'r' if restart else ''
+    command_file = f'{prefix}commands-{name}.txt'
     suffix = f'-from-{args.start_job}' if args.start_job > 1 else ''
-    submit_file = f'submit-{name}{suffix}.sh'
+    submit_file = f'{prefix}submit-{name}{suffix}.sh'
 
-    fixed = shlex.split(staticPIMCOps)
-    has_process = ('p' in optionValue or 'process' in optionValue or
-                   any(arg.startswith('-p') or arg == '--process' or
-                       arg.startswith('--process=') for arg in fixed))
     timer = '/bin/time -v ' if args.time else ''
-
-    # Keep the complete sweep so that command line numbers are stable on resubmission.
-    with open(command_file, 'w') as commands:
-        for n in range(numOptions):
-            command = f'srun --exclusive -N1 -n1 -c1 {timer}./{cmd}'
-            if not has_process:
-                command += f' -p {n}'
-            for flag, values in optionValue.items():
-                value = shlex.quote(str(values[n]))
-                if len(flag) == 1:
-                    command += f' -{flag} {value}'
-                else:
-                    command += f' --{flag}={value}'
-            commands.write(f'{command} {staticPIMCOps}\n')
+    with open(command_file, 'w') as stream:
+        for command in commands:
+            command = command.rstrip('\n')
+            stream.write(f'srun --exclusive -N1 -n1 -c1 {timer}{command}\n')
 
     with open(submit_file, 'w') as script:
         script.write(f'''#!/bin/bash
@@ -508,8 +516,30 @@ cd "$SLURM_SUBMIT_DIR"
 tail -n +{args.start_job} {shlex.quote(command_file)} | parallel --jobs "$SLURM_NTASKS" --ungroup
 ''')
 
-    print(f'Submit jobs {args.start_job} through {numOptions} with {workers} workers:')
+    print(f'Submit jobs {args.start_job} through {num_jobs} with {workers} workers:')
     print(f'sbatch {shlex.quote(submit_file)}')
+
+
+def isaac(staticPIMCOps, numOptions, optionValue, outName, cmd, args):
+    """Build the commands for a fresh ISAAC sweep."""
+    fixed = shlex.split(staticPIMCOps)
+    has_process = ('p' in optionValue or 'process' in optionValue or
+                   any(arg.startswith('-p') or arg == '--process' or
+                       arg.startswith('--process=') for arg in fixed))
+    commands = []
+    for n in range(numOptions):
+        command = f'./{cmd}'
+        if not has_process:
+            command += f' -p {n}'
+        for flag, values in optionValue.items():
+            value = shlex.quote(str(values[n]))
+            if len(flag) == 1:
+                command += f' -{flag} {value}'
+            else:
+                command += f' --{flag}={value}'
+        commands.append(f'{command} {staticPIMCOps}')
+
+    write_isaac_submission(commands, outName, cmd, args)
 
 
 #-----------------------------------------------------------------------------
@@ -605,23 +635,10 @@ def main():
                        for the submission script")
     parser.add_argument("--pigs", help="Is this a pigs simulation?",
                         action="store_true")
-    isaac_args = parser.add_argument_group('ISAAC Slurm options')
-    isaac_args.add_argument('--partition', help='Slurm partition')
-    isaac_args.add_argument('--qos', help='Slurm quality of service')
-    isaac_args.add_argument('--account', help='Slurm project account')
-    isaac_args.add_argument('--workers', type=int,
-                            help='Maximum concurrent runs (default: one per selected job)')
-    isaac_args.add_argument('--start-job', type=int, default=1,
-                            help='First command file line to run (1-based, default: 1)')
     parser.add_argument("input", help="the input file")
 
     # parse the command line options
-    args = parser.parse_args() 
-    if args.cluster == 'isaac':
-        if not (args.partition and args.qos and args.account and args.walltime):
-            parser.error('isaac requires --partition, --qos, --account and --walltime')
-        if args.workers is not None and args.workers < 1:
-            parser.error('--workers must be positive')
+    args = parse_submit_args(parser)
     inFileName = args.input
 
     # is this a pigs or pimc simulation?
