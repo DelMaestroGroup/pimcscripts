@@ -170,6 +170,10 @@ def report(args):
                 try:
                     start = estimated_start(args.partition, n, seconds, account, qos)
                 except RuntimeError as error:
+                    if not account and 'account must be specified' in str(error).lower():
+                        print(f'\nSlurm requires an explicit project account for {args.partition}.')
+                        print(f'Retry with: clusterinfo.py {args.partition} --account ACCOUNT --qos QOS')
+                        return
                     index = reasons.setdefault(str(error), len(reasons) + 1)
                     wait = f'unknown [{index}]'
                 else:
@@ -196,7 +200,10 @@ def report(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('partition', help='one Slurm partition, e.g. campus')
+    partition = parser.add_mutually_exclusive_group(required=True)
+    partition.add_argument('partition', nargs='?', help='one Slurm partition, e.g. campus')
+    partition.add_argument('--partition', dest='named_partition', metavar='PARTITION',
+                           help='select the partition using the same option as gensubmit.py')
     parser.add_argument('--workers', type=int, nargs='+', metavar='N',
                         help='worker counts to compare (default: 1, 16, 64, capped at partition size)')
     parser.add_argument('--walltime', type=duration, nargs='+', metavar='TIME',
@@ -206,6 +213,7 @@ def main():
     parser.add_argument('--account', help='project account used for the estimates')
     parser.add_argument('--qos', help='quality of service used for the estimates')
     args = parser.parse_args()
+    args.partition = args.partition or args.named_partition
     if ',' in args.partition:
         parser.error('specify one partition per report')
     if args.workers and min(args.workers) < 1:

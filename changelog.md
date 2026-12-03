@@ -1,6 +1,14 @@
 Script Changes
 ==============
 
+## 2026-12-03 v0.10.2
+
+- `clusterinfo.py` now accepts `--partition` as well as a positional partition
+  name, so you can reuse the account, partition, and QoS options from a
+  `gensubmit.py` or `rsubmit.py` Bash array.
+- When ISAAC rejects a wait estimate for a missing project account, the report
+  keeps the CPU counts, skips the remaining probes, and shows how to retry.
+
 ## 2026-12-03 v0.10.1
 
 - Rewrote the README around a 32-seed ISAAC example covering queue estimates,

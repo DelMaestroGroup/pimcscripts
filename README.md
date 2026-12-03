@@ -22,13 +22,16 @@ use Slurm and expect GNU Parallel (`parallel`) on your job's `PATH`. The
 examples use the `campus` partition and QoS. Set `ACCOUNT` to your ISAAC
 project account, and substitute your condo's partition and QoS when appropriate.
 
-**Check the queue.** On a login node, `clusterinfo.py campus` shows idle CPUs
-and Slurm's estimated wait for several worker counts and walltimes. This
-compares two sizes for a full-day run under your account and highlights the
-largest CPU-hour budget expected to start within two hours.
+**Check the queue.** On a login node, `clusterinfo.py campus` shows idle CPUs.
+For wait estimates on ISAAC, pass the same account and QoS you will use to
+submit. The partition can be given by name or with `--partition`, so you can
+reuse the same Bash array of Slurm options. This example compares two sizes
+for a full-day run and highlights the largest CPU-hour budget expected to
+start within two hours.
 
 ```bash
-clusterinfo.py campus --account "$ACCOUNT" --qos campus --workers 16 32 --walltime 24:00:00 --within 120
+CAMPUS=(--partition=campus --account="$ACCOUNT" --qos=campus)
+clusterinfo.py "${CAMPUS[@]}" --workers 16 32 --walltime 24:00:00 --within 120
 ```
 
 **Generate the first submission.** Save these two lines as `helium.in` for a
