@@ -1,117 +1,83 @@
 # pimcscripts
 
-This repository includes a number of python scripts that are useful for working
-with quantum Monte Carlo data generated via the Del Maestro group PIMC code
-which is located at https://code.delmaestro.org. 
+Python tools for running independent path integral Monte Carlo simulations and
+analyzing their output. The simulation executables, `pimc.e` and `pigs.e`, are
+built separately from the [Del Maestro group PIMC code](https://github.com/DelMaestroGroup/pimc).
 
-## Installation
-For now, we have not uploaded to pypi but the scripts can be installed directly
-from git:
+## Install
 
-    pip install --upgrade git+https://github.com/DelMaestroGroup/pimcscripts.git#egg=pimcscripts
+Install or update the scripts in your active Python environment.
 
-This will install the base library `pimcscripts` which includes the modules
-`pimcscripts.pimchelp` and `pimcscripts.MCStat` as well as a number of very
-useful helper scripts located in [./bin](https://github.com/DelMaestroGroup/pimcscripts/tree/main/pimcscripts/bin). These should be installed to your path and include documentation that can found via:
+```bash
+python -m pip install --upgrade git+https://github.com/DelMaestroGroup/pimcscripts.git
+```
 
-    script_name.py --help
+From a local checkout, use `python -m pip install .` instead. Each installed
+command has a `--help` option.
 
-If you are upgrading after a change, it might be useful to use:
+## Run a seed sweep on ISAAC
 
-    pip install --upgrade --no-deps --force-reinstall git+https://github.com/DelMaestroGroup/pimcscripts.git#egg=pimcscripts
+Work in the simulation directory containing `./pimc.e`. The batch scripts
+use Slurm and expect GNU Parallel (`parallel`) on your job's `PATH`. The
+examples use the `campus` partition and QoS. Set `ACCOUNT` to your ISAAC
+project account, and substitute your condo's partition and QoS when appropriate.
 
-Below we describe a few useful ones.
+**Check the queue.** On a login node, `clusterinfo.py campus` shows idle CPUs
+and Slurm's estimated wait for several worker counts and walltimes. This
+compares two sizes for a full-day run under your account and highlights the
+largest CPU-hour budget expected to start within two hours.
 
-## Helper Scripts
+```bash
+clusterinfo.py campus --account "$ACCOUNT" --qos campus --workers 16 32 --walltime 24:00:00 --within 120
+```
 
-### `clusterinfo.py`
+**Generate the first submission.** Save these two lines as `helium.in` for a
+32-seed helium run. The first line holds the fixed PIMC arguments. The second
+varies the process number (`-p`) from 1 through 32, in steps of 1.
 
-On an ISAAC login node, run `clusterinfo.py campus` to see the partition's
-idle CPU count and estimated waits for several worker counts and walltimes.
-The estimates come from `sbatch --test-only` for the same single-core worker
-layout as `gensubmit.py -c isaac`. The report highlights the largest CPU-hour
-budget among the requests estimated to start within one hour. Set `--within`
-in minutes to change that window.
+```text
+-T 5 -N 16 -n 0.02198 -t 0.01 -M 8 -C 1.0 -I aziz -X free -E 10000 -S 10000 -l 7 -u 0.02 --relax
+p 1:32:1
+```
 
-For example, compare full-day runs with two-hour runs under your project account.
+```bash
+gensubmit.py -c isaac --partition campus --qos campus --account "$ACCOUNT" -W 24:00:00 helium.in
+```
 
-    clusterinfo.py campus --workers 16 32 48 --walltime 02:00:00 24:00:00 --account "$ACCOUNT" --qos campus
+Run the `sbatch` command it prints from the same directory. By default this
+requests **one Slurm job with 32 single-core workers**. Use `--workers 16` to
+run up to 16 simulations at once. Each time one exits, the next command can
+start within the allocation's remaining walltime.
 
-### `pimcave.py`
+For a temperature sweep, remove `-T 5` from the fixed line and replace the
+seed line with `T 1.0 2.0 5.0`. If several parameters vary, give them the
+same number of values. The generator pairs values by position.
 
-    usage: pimcave.py [-h] [-s SKIP] [-l HEADER_LINES] [-r] file [file ...]
+**Continue from checkpoints.** After the allocation ends, run the following
+from the simulation directory. `rsubmit.py` reads the restart commands and
+checkpoint IDs from the logs in `OUTPUT/`.
 
-    Generates averages from pimc output data.
+```bash
+rsubmit.py -c isaac --partition campus --qos campus --account "$ACCOUNT" -W 24:00:00 OUTPUT/
+sbatch rsubmit-isaac-pimc.sh
+```
 
-    positional arguments:
-      file                  File or files to average.
+For later allocations, repeat the same `sbatch` command to continue those
+runs from their latest checkpoints. For simulations that **never started**,
+use `gensubmit.py --start-job N` with your original input and allocation
+options. `N` is the first line to run in the full command file, counting from 1.
 
-    optional arguments:
-      -h, --help            show this help message and exit
-      -s SKIP, --skip SKIP  How many input lines should we skip? [default: 0]
-      -l HEADER_LINES, --header_lines HEADER_LINES
-                            How many header lines to skip?
-      -r, --repeated_header
-                            deal with duplicate headers
+## Analyze output
 
-### `pimcplot.py`
+These examples use grand-canonical output. For canonical runs, use the
+`ce-` file prefix and pass `--canonical` to `rsubmit.py`, `merge.py`, and
+`reduce-one.py`.
 
-    pimcplot
+| Task | Example |
+| --- | --- |
+| Print the mean and uncertainty of the energy column for each run | `pimcave.py -e E OUTPUT/gce-estimator-*.dat` |
+| Merge independent seeds at the same physical parameters into `OUTPUT/MERGED/` | `(cd OUTPUT && merge.py)` |
+| Write scalar estimators and uncertainties versus temperature to `OUTPUT/estimator-T-reduce.dat` | `reduce-one.py -r T -e estimator OUTPUT/` |
 
-    Description:
-      Performs a cumulative average plot of raw Monte Carlo data
-
-    Usage:
-        pimcplot.py [options] [--legend=<label>...] --estimator=<name> <file>...
-
-        pimcplot.py -h | --help
-
-    Options:
-      -h, --help                    Show this screen.
-      --estimator=<name>, -e <name> The estimator to be plotted.
-      --skip=<n>, -s <n>            Number of measurements to be skipped [default: 0].
-      --period=<m>, -p <m>          The period of the average window [default: 50].
-      --truncateid=<t>, -t <t>      Truncate PIMCID to last <t> characters [default: 0].
-      --legend=<label>, -l <label>  A legend label
-      --period=<m>, -p <m>          The period of the average window [default: 50].
-      --error=<units>, -d           Size of the error bars
-      --nobin                       Don't use the binned errorbars
-      --nolegend                    Turn off the legend
-      --ttest                       Perform a ttest
-      --hline=<val>                 Include a horizontal line at <val> in the averaged plot
-      --hlabel=<hl>                 A legend label for the horizontal line.
-      --title=<title>               A title for the plots.
-      --savefig=<figure>            A filename for saved plots (extensions supported by active matplotlib backend).
-      --quiet                       Suppress output
-
-### `reduce-one.py`
-
-    usage: reduce-one.py [-h] [-T T] [-N N] [-n N] [-t TAU] [-u MU] [-L L] [-V V] -r {T,N,n,u,t,L,V,M} [--canonical] [-R R] [-s SKIP] [-e ESTIMATOR] [-i PIMCID] [base_dir]
-
-    Reduce quantum Monte Carlo output over some parameter.
-
-    positional arguments:
-      base_dir              The base directory where the data files to be reduced are located.
-
-    optional arguments:
-      -h, --help            show this help message and exit
-      -T T, --temperature T
-                            simulation temperature in Kelvin
-      -N N, --number-particles N
-                            number of particles
-      -n N, --density N     number density in Angstroms^{-d}
-      -t TAU, --imag-time-step TAU
-                            imaginary time step
-      -u MU, --chemical-potential MU
-                            chemical potential in Kelvin
-      -L L, --Lz L          Length in Angstroms
-      -V V, --volume V      volume in Angstroms^d
-      -r {T,N,n,u,t,L,V,M}, --reduce {T,N,n,u,t,L,V,M}
-                            variable name for reduction [T,N,n,u,t,L,V,W,M]
-      --canonical           are we in the canonical ensemble?
-      -R R, --radius R      radius in Angstroms
-      -s SKIP, --skip SKIP  number of measurements to skip [0]
-      -e ESTIMATOR, --estimator ESTIMATOR
-                            specify a single estimator to reduce
-      -i PIMCID, --pimcid PIMCID
-                            specify a single pimcid
+See the [script directory](bin/) for other tools and the [changelog](changelog.md)
+for release notes.

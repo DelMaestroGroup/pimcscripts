@@ -1,6 +1,13 @@
 Script Changes
 ==============
 
+## 2026-12-03 v0.10.1
+
+- Rewrote the README around a 32-seed ISAAC example covering queue estimates,
+  submission, checkpoint restarts, and how to launch runs that never started.
+- Added installation instructions and examples for averaging energy, merging
+  seeds, and reducing estimators versus temperature.
+
 ## 2026-12-03 v0.10.0
 
 - Added `clusterinfo.py PARTITION` to report idle CPUs and compare estimated
