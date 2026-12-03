@@ -1,7 +1,7 @@
 Script Changes
 ==============
 
-## 2026-12-03 v0.7.0
+## 2026-12-03 v0.8.0
 
 - Added `gensubmit.py -c isaac` for ISAAC-NG Open. It generates a command file
   and one Slurm batch script that runs the sweep with GNU Parallel and `srun`.
@@ -11,11 +11,21 @@ Script Changes
 - Use `--start-job N` to begin at line N of the full command file, counting
   from 1. Each run keeps its original seed and parameters.
 
+## 2026-01-15 v0.7.1
+- Fixed header (comment) counting bug
+ 
+## 2026-01-15 v0.7.0
+- Refactored code and added a `description.py` module which now more safely
+  houses static pimc description data. 
+
+## 2026-01-12 v0.6.5
+- Fixed small bug in `merge.py` related to counting bins in cumulative averages
+
 ## 2025-12-10 v0.6.3
-- Fixed a small but in `reduce-one.py` related to axis labels for pcycle
-- 
+- Fixed a small bug in `reduce-one.py` related to axis labels for pcycle
+
 ## 2025-12-08 v0.6.2
-- Fixed a small but in `reduce-one.py` related to axis labels for planeaveVext
+- Fixed a small bug in `reduce-one.py` related to axis labels for planeaveVext
 
 ## 2025-11-01 v0.6.1
 - Updated `PIMCResults` to have a convenience method `.epdata_byval()` aiding the extraction of 
