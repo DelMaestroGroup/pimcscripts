@@ -1,6 +1,14 @@
 Script Changes
 ==============
 
+## 2026-12-03 v0.10.0
+
+- Added `clusterinfo.py PARTITION` to report idle CPUs and compare estimated
+  start times for single-core PIMC workers using Slurm's `sbatch --test-only`.
+- Use `--workers` and `--walltime` to compare job sizes, and `--account` and
+  `--qos` to match your submission. The report highlights the largest CPU-hour
+  budget estimated to start within `--within` minutes (default 60).
+
 ## 2026-12-03 v0.9.0
 
 - Added `rsubmit.py -c isaac` to generate a Slurm restart script from the

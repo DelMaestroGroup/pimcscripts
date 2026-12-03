@@ -24,6 +24,19 @@ Below we describe a few useful ones.
 
 ## Helper Scripts
 
+### `clusterinfo.py`
+
+On an ISAAC login node, run `clusterinfo.py campus` to see the partition's
+idle CPU count and estimated waits for several worker counts and walltimes.
+The estimates come from `sbatch --test-only` for the same single-core worker
+layout as `gensubmit.py -c isaac`. The report highlights the largest CPU-hour
+budget among the requests estimated to start within one hour. Set `--within`
+in minutes to change that window.
+
+For example, compare full-day runs with two-hour runs under your project account.
+
+    clusterinfo.py campus --workers 16 32 48 --walltime 02:00:00 24:00:00 --account "$ACCOUNT" --qos campus
+
 ### `pimcave.py`
 
     usage: pimcave.py [-h] [-s SKIP] [-l HEADER_LINES] [-r] file [file ...]
