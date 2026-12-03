@@ -11,6 +11,7 @@ import os,sys,glob,stat
 import argparse
 import uuid
 import math
+import shlex
 import subprocess
 
 
@@ -457,6 +458,61 @@ echo "Finished run at: `date`"\n''')
 
 
 #-----------------------------------------------------------------------------
+def isaac(staticPIMCOps, numOptions, optionValue, outName, cmd, args):
+    """Write an ISAAC Slurm script with one command file line per simulation."""
+    if not 1 <= args.start_job <= numOptions:
+        sys.exit(f'--start-job must be between 1 and {numOptions} for this sweep')
+    remaining = numOptions - args.start_job + 1
+    workers = min(args.workers, remaining) if args.workers is not None else remaining
+
+    lab = os.path.splitext(cmd)[0]
+    name = f'isaac-{lab}{outName}'
+    command_file = f'commands-{name}.txt'
+    suffix = f'-from-{args.start_job}' if args.start_job > 1 else ''
+    submit_file = f'submit-{name}{suffix}.sh'
+
+    fixed = shlex.split(staticPIMCOps)
+    has_process = ('p' in optionValue or 'process' in optionValue or
+                   any(arg.startswith('-p') or arg == '--process' or
+                       arg.startswith('--process=') for arg in fixed))
+    timer = '/bin/time -v ' if args.time else ''
+
+    # Keep the complete sweep so that command line numbers are stable on resubmission.
+    with open(command_file, 'w') as commands:
+        for n in range(numOptions):
+            command = f'srun --exclusive -N1 -n1 -c1 {timer}./{cmd}'
+            if not has_process:
+                command += f' -p {n}'
+            for flag, values in optionValue.items():
+                value = shlex.quote(str(values[n]))
+                if len(flag) == 1:
+                    command += f' -{flag} {value}'
+                else:
+                    command += f' --{flag}={value}'
+            commands.write(f'{command} {staticPIMCOps}\n')
+
+    with open(submit_file, 'w') as script:
+        script.write(f'''#!/bin/bash
+#SBATCH --account={args.account}
+#SBATCH --partition={args.partition}
+#SBATCH --qos={args.qos}
+#SBATCH --time={args.walltime}
+#SBATCH --ntasks={workers}
+#SBATCH --cpus-per-task=1
+#SBATCH --ntasks-per-core=1
+#SBATCH --job-name={lab}
+#SBATCH --output=out/{lab}-%j.log
+
+set -eo pipefail
+cd "$SLURM_SUBMIT_DIR"
+tail -n +{args.start_job} {shlex.quote(command_file)} | parallel --jobs "$SLURM_NTASKS" --ungroup
+''')
+
+    print(f'Submit jobs {args.start_job} through {numOptions} with {workers} workers:')
+    print(f'sbatch {shlex.quote(submit_file)}')
+
+
+#-----------------------------------------------------------------------------
 def local(staticPIMCOps,numOptions,optionValue,walltime,outName,cmd,time=False,
           queue=None):
     ''' Write a submit script for a local machine. '''
@@ -535,8 +591,8 @@ def main():
     parser = argparse.ArgumentParser(description='Generate a batch submission\
                                      script from input file')
     parser.add_argument("-c", "--cluster", dest="cluster",\
-                        choices=['westgrid','sharcnet','scinet','vacc','local','nasa', 'parallel'],\
-            help="target cluster: [westgrid,sharcnet,scinet,vacc,local, parallel]",required=True) 
+                        choices=['westgrid','sharcnet','scinet','vacc','local','nasa','parallel','isaac'],\
+                        help="target cluster", required=True)
     parser.add_argument("-t", "--time", action="store_true", dest="time", 
                       help="Prefix the binary with a timing command?") 
     parser.add_argument("-W", "--walltime", dest="walltime", type=str, 
@@ -549,10 +605,23 @@ def main():
                        for the submission script")
     parser.add_argument("--pigs", help="Is this a pigs simulation?",
                         action="store_true")
+    isaac_args = parser.add_argument_group('ISAAC Slurm options')
+    isaac_args.add_argument('--partition', help='Slurm partition')
+    isaac_args.add_argument('--qos', help='Slurm quality of service')
+    isaac_args.add_argument('--account', help='Slurm project account')
+    isaac_args.add_argument('--workers', type=int,
+                            help='Maximum concurrent runs (default: one per selected job)')
+    isaac_args.add_argument('--start-job', type=int, default=1,
+                            help='First command file line to run (1-based, default: 1)')
     parser.add_argument("input", help="the input file")
 
     # parse the command line options
     args = parser.parse_args() 
+    if args.cluster == 'isaac':
+        if not (args.partition and args.qos and args.account and args.walltime):
+            parser.error('isaac requires --partition, --qos, --account and --walltime')
+        if args.workers is not None and args.workers < 1:
+            parser.error('--workers must be positive')
     inFileName = args.input
 
     # is this a pigs or pimc simulation?
@@ -665,8 +734,11 @@ def main():
         queue = 'broadwell'
 
     # Generate the submission script
-    gen[args.cluster](staticPIMCOps,numOptions,optionValue,wtime[args.cluster],
-                         outName,cmd,time=args.time,queue=queue)
+    if args.cluster == 'isaac':
+        isaac(staticPIMCOps, numOptions or 1, optionValue, outName, cmd, args)
+    else:
+        gen[args.cluster](staticPIMCOps,numOptions,optionValue,wtime[args.cluster],
+                             outName,cmd,time=args.time,queue=queue)
 
 
 # ----------------------------------------------------------------------

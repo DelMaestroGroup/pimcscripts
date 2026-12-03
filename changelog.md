@@ -1,6 +1,16 @@
 Script Changes
 ==============
 
+## 2026-12-03 v0.7.0
+
+- Added `gensubmit.py -c isaac` for ISAAC-NG Open. It generates a command file
+  and one Slurm batch script that runs the sweep with GNU Parallel and `srun`.
+  Set the allocation with `--partition`, `--qos`, `--account`, and `--walltime`.
+- By default, the script requests one worker per selected command. Use
+  `--workers N` to cap concurrency and start the next run when a worker frees up.
+- Use `--start-job N` to begin at line N of the full command file, counting
+  from 1. Each run keeps its original seed and parameters.
+
 ## 2025-12-10 v0.6.3
 - Fixed a small but in `reduce-one.py` related to axis labels for pcycle
 - 
