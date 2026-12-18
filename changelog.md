@@ -1,6 +1,13 @@
 Script Changes
 ==============
 
+## 2026-12-18 v0.10.4
+
+- Added `pimchelp.pimc_path` for the scripts directory of the running Python
+  environment. In a Jupyter notebook, use
+  `from pimcscripts import pimchelp, pimc_path` to run commands such as
+  `%run $pimc_path/pimcplot.py --help` without hardcoding a local path.
+
 ## 2026-12-18 v0.10.3
 
 - Restored estimator labels in `pimcplot.py`, `plotbin.py`,

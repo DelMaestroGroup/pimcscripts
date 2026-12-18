@@ -3,9 +3,13 @@
 import os
 import re
 import glob
+import sysconfig
 from operator import itemgetter, attrgetter
 
 from .description import get_desc, EST_TYPE, CUM_EST_TYPE
+
+# Directory for %run commands in notebooks using this Python environment.
+pimc_path = sysconfig.get_path("scripts")
 
 # ----------------------------------------------------------------------
 def get_reduce_name(par_map,est_name,pimcid=None,base_dir=None):
