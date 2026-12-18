@@ -4,7 +4,7 @@
 # 
 # Options that will be used when plotting vector and scalar estimators
 
-from matplotlib import cm
+from matplotlib.pyplot import get_cmap
 from matplotlib import colors as mplcolors
 import numpy as np
 
@@ -59,14 +59,14 @@ def markersColors(numColors):
         numColors+=1;
 
     color_map = 'Spectral_r'
-    cmap = cm.get_cmap(color_map)
+    cmap = get_cmap(color_map)
 
     colors = []
     for n in np.linspace(0,1.0,numColors):
         colors.append(mplcolors.to_hex(cmap(n)))
 
-    markers = ['o','s','^','v','>','<','p','d','*','H','$\clubsuit$',
-           '$\spadesuit$', 'x','$\otimes$','1','2','3','4']
+    markers = ['o','s','^','v','>','<','p','d','*','H',r'$\clubsuit$',
+           r'$\spadesuit$', 'x',r'$\otimes$','1','2','3','4']
 
     return markers,colors
 

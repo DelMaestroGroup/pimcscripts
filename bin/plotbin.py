@@ -9,6 +9,7 @@ import numpy as np
 import argparse
 import pimcscripts.pimchelp as pimchelp
 import pimcscripts.MCstat as MCstat
+from pimcscripts.description import get_desc
 
 # -----------------------------------------------------------------------------
 # Begin Main Program 
@@ -38,34 +39,17 @@ def main():
         matplotlib.use('Agg')
     import matplotlib.pyplot as plt
 
-    if len(fileNames) < 1:
-        parser.error("Need to specify at least one scalar estimator file")
-    
-    # We count the number of lines in the estimator file to make sure we have
-    # some data and grab the headers
-    headers = pimchelp.getHeadersDict(fileNames[0])
-    
-    # If we don't choose an estimator, provide a list of possible ones
-    if not args.estimator or args.estimator not in headers:
-        errorString = "Need to specify one of:\n"
-        for head,index in headers.iteritems():
-            errorString += "\"%s\"" % head + "   "
-        parser.error(errorString)
-    
     numFiles = len(fileNames)
-    col = list([headers[args.estimator]])
-    
-    # Attempt to find a 'pretty name' for the label, otherwise just default to
-    # the column heading
-    label = pimchelp.Description()
-    try:
-        yLong = label.estimatorLongName[args.estimator]
-    except:
-        yLong = args.estimator
-    try:
-        yShort = label.estimatorShortName[args.estimator]
-    except:
-        yShort = args.estimator
+    yLong = get_desc().estimatorLongName.get(args.estimator, args.estimator)
+    deltas = []
+    for fileName in fileNames:
+        headers = pimchelp.getHeadersDict(fileName)
+        if args.estimator not in headers:
+            parser.error(f"Need to specify one of {', '.join(headers)} for {fileName}")
+        data = np.loadtxt(fileName, usecols=headers[args.estimator], ndmin=1)[args.skip:]
+        if len(data) < 32:
+            parser.error(f"Need at least 32 measurements after skipping in {fileName}")
+        deltas.append(MCstat.bin(data)[:, 0])
     
     # ============================================================================
     # Figure 1 : Error vs. bin level
@@ -79,56 +63,35 @@ def main():
     for i in range(3):
         colors += colors
     
-    n = 0
-    for fileName in fileNames:
-        dataFile = open(fileName,'r');
-        dataLines = dataFile.readlines();
-        dataFile.close()
-        
-        if len(dataLines) > 2:
-            data = np.loadtxt(fileName,usecols=col)
-            #if not isinstance(data, list):
-            #   data = list([data])
-            
-            delta = MCstat.bin(data[args.skip:])
-            if n == 0:
-                delta_ar = np.zeros((numFiles,delta.shape[0]))
-            try:
-                delta_ar[n,:] = delta.T
-            except:
-                #FIXME THIS SECTION COULD USE SOME WORK
-                print("could not perform delta_ar[n,:] = delta.T (line 100). Performing workaround.")
-                tmplen = len(delta_ar[n,:])
-                if len(delta) > tmplen:
-                    print("Data truncated: delta_ar[n,:] = delta[0:{}].T".format(tmplen))
-                    delta_ar[n,:] = delta[0:tmplen].T
-                else:
-                    print("Data paded with zeros: delta_ar[n,0:len(delta.T)] = delta.T")
-                    delta_ar[n,0:len(delta)] = delta.T
-            n += 1
-    
-    if n > 1:
+    if numFiles > 1:
         if scale:
-            for m in range(n):
-                plt.plot(np.arange(len(delta_ar)),delta_ar[m],marker='s',markersize=4,\
+            for m,delta in enumerate(deltas):
+                plt.plot(delta,marker='s',markersize=4,\
                          linestyle='-',linewidth=1.0,color=colors[m],\
                          markeredgecolor=colors[m])
         else:
+            # Only average levels present in every run. Missing levels are not zero.
+            levels = min(map(len, deltas))
+            delta_ar = np.stack([delta[:levels] for delta in deltas])
             Delta = np.average(delta_ar,0)
-            dDelta = np.std(delta_ar,0)/np.sqrt(n)             
+            dDelta = np.std(delta_ar,0)/np.sqrt(numFiles)
             plt.errorbar(np.arange(len(Delta)),Delta,dDelta,marker='s',markersize=4,\
                      linestyle='-',linewidth=1.0,color=colors[0],\
                      markeredgecolor=colors[0])
-            bin_ac = MCstat.bin_ac(Delta,dDelta)
-            bin_conv = MCstat.bin_conv(Delta,dDelta)
-            print('Convergence Ratio: %1.2f+/-%1.2f'%(bin_conv['CF'],bin_conv['dCF']))
-            print('autocorrlelation time: %2.1f+/-%2.1f' % \
-                                                (bin_ac['tau'],bin_ac['dtau']))
+            if levels > 1:
+                bin_ac = MCstat.bin_ac(Delta,dDelta)
+                bin_conv = MCstat.bin_conv(Delta,dDelta)
+                print('Convergence Ratio: %1.2f+/-%1.2f' %
+                      (bin_conv['CF'].item(), bin_conv['dCF'].item()))
+                print('autocorrelation time: %2.1f+/-%2.1f' %
+                      (bin_ac['tau'].item(), bin_ac['dtau'].item()))
     else:
+        delta = deltas[0]
         plt.plot(delta,marker='s',markersize=4,linestyle='-',linewidth=1.0,\
              color=colors[0],markeredgecolor=colors[0])
-        print('Convergence Ratio: %1.3f' % MCstat.bin_conv(delta)['CF'])
-        print('autocorrlelation time: %3.3f' % MCstat.bin_ac(delta)['tau'])
+        if len(delta) > 1:
+            print('Convergence Ratio: %1.3f' % MCstat.bin_conv(delta)['CF'].item())
+            print('autocorrelation time: %3.3f' % MCstat.bin_ac(delta)['tau'].item())
     
     plt.ylabel(r"$\Delta_l$")
     plt.xlabel("$l$")

@@ -37,6 +37,7 @@ Options:
 from __future__ import print_function 
 import numpy as np
 import pimcscripts.pimchelp as pimchelp
+from pimcscripts.description import get_desc
 from docopt import docopt
 from scipy import stats
 import pimcscripts.MCstat as MCstat
@@ -64,10 +65,10 @@ def getStats(data,dim=0):
 # -----------------------------------------------------------------------------
 def cumulativeMovingAverage(data):
     '''Compute the cumulative mean as a function of bin index.'''
-    CMA = np.zeros_like(data)
+    CMA = np.empty_like(data, dtype=float)
     CMA[0] = data[0]
-    for n in range(len(data)-1):
-        CMA[n+1] = (data[n+1] + n*CMA[n])/(1.0*(n+1))
+    for n in range(1, len(data)):
+        CMA[n] = CMA[n-1] + (data[n] - CMA[n-1]) / (n+1)
     return CMA
 
 # -----------------------------------------------------------------------------
@@ -148,7 +149,7 @@ def main():
         
     # Attempt to find a 'pretty name' for the label, otherwise just default to
     # the column heading
-    label = pimchelp.Description()
+    label = get_desc()
     try:
         yLong = label.estimatorLongName[estimator[0]]
     except:
@@ -228,6 +229,7 @@ def main():
             else:
                 cma = cumulativeMovingAverage(cdata[skip:])
                 ave,err = getStats(cdata[skip:])
+                err = err.item()  # One binned uncertainty for the selected column.
                 sem = err*np.ones_like(cma)
                 if not args['--quiet']:
                     print('%s:  %s = %8.4E +- %8.4E' % (leglabel[n], yShort, ave, err)) 

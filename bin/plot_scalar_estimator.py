@@ -31,8 +31,10 @@ Options:
   --hlabel=<hl>            A legend label for the horizontal line
 """
 
+from os.path import basename
 from docopt import docopt
 import pimcscripts.pimchelp as pimchelp
+from pimcscripts.description import get_desc
 import numpy as np
 import matplotlib.pyplot as plt
 import plotoptions
@@ -58,10 +60,7 @@ def main():
         else:
             hlabel = '%s = %5.2f' % (estimatorToPlot[0],hval)
 
-    if args['--legend']:
-        varLabel = [l for l in args['--legend']]
-    else: 
-        varLabel = [None]
+    varLabel = args['--legend']
 
     xLim = args['--xlim'] and [float(x) for x in args['--xlim']]
     yLim = args['--ylim'] and [float(y) for y in args['--ylim']]
@@ -74,7 +73,7 @@ def main():
     markers,colors  = plotoptions.markersColors(numColors)
 
     # create a description object
-    descrip = pimchelp.Description(NDIM)
+    descrip = get_desc(NDIM)
 
     # get the plot options
     pOptions = plotoptions.plotOptions(plotType)
@@ -91,9 +90,9 @@ def main():
             plt.axhline(y=hval,color='#4d4d4d',linewidth=2.0,label=hlabel)
 
         for i in range(reduce.getNumVarParams()):
-            lab = reduce.getVarLabel(i)
-            if not lab or varLabel:
-                lab = varLabel[i]
+            lab = varLabel[i] if i < len(varLabel) else reduce.getVarLabel(i)
+            if lab is None:
+                lab = basename(fileNames[i])
             pOptions['color'] = colors[i]
 
             # fill between to represent error bars
@@ -124,7 +123,7 @@ def main():
 
             
         plt.xlabel(descrip.paramLongName[reduce.reduceLabel],labelpad=16)
-        plt.ylabel(descrip.estimatorLongName[est])
+        plt.ylabel(descrip.estimatorLongName.get(est, est))
         leg = plt.legend(frameon=False, loc='best', prop={'size':18})
         if xLim != []:
             plt.xlim(xLim[0],xLim[1])

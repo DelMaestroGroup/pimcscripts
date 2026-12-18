@@ -9,6 +9,7 @@
 import os,sys
 import argparse
 import pimcscripts.pimchelp as pimchelp
+from pimcscripts.description import get_desc
 import numpy as np
 import pylab as pl
 import plotoptions
@@ -21,7 +22,7 @@ def getIndex(A,N,NDIM):
         fact = 1
         for j in range(i+1,NDIM):
             fact *= N[j]
-        index.append((A/fact) % N[i])
+        index.append((A//fact) % N[i])
     return index
 
 # -----------------------------------------------------------------------------
@@ -73,7 +74,10 @@ def main():
     pOptions = plotoptions.plotOptions(plotType)
 
     # create a description object
-    descrip = pimchelp.Description(NDIM)
+    descrip = get_desc(NDIM)
+    axis_labels = descrip.axisLabel.get(estimatorName) or ('', estimatorName)
+    xlabel = descrip.estimatorXLongName.get(estimatorName, axis_labels[0])
+    ylabel = descrip.estimatorLongName.get(estimatorName, axis_labels[1])
 
     # Plot each estimator
     for varIndex in range(reduceVec.getNumVarParams()):
@@ -100,8 +104,8 @@ def main():
                         label=lab, **pOptions)
 
 
-        pl.xlabel(descrip.estimatorXLongName[estimatorName])
-        pl.ylabel(descrip.estimatorLongName[estimatorName])
+        pl.xlabel(xlabel)
+        pl.ylabel(ylabel)
         leg = pl.legend(frameon=False, loc='best', prop={'size':18})
 
         if xLim != None:
@@ -132,7 +136,7 @@ def main():
                 if 'e' in plotType:
                     eb = ax[id[0],id[1]].errorbar(reduceVec.x(varIndex,reduceIndex),
                                                   reduceVec.estimator(varIndex,reduceIndex),
-                                                  yerr=reduceVec.estimatorError(0,reduceIndex), 
+                                                  yerr=reduceVec.estimatorError(varIndex,reduceIndex),
                                                   markerfacecolor=colors[reduceIndex],
                                                   ecolor=colors[reduceIndex], label=lab, 
                                                   **pOptions)
@@ -152,8 +156,8 @@ def main():
             if yLim != None:
                 ax[id[0],id[1]].set_ylim(yLim[0],yLim[1])
 
-        [ax[-1,n].set_xlabel(descrip.estimatorXLongName[estimatorName]) for n in range(subplot[1])]
-        [ax[n,0].set_ylabel(descrip.estimatorLongName[estimatorName]) for n in range(subplot[0])]
+        [ax[-1,n].set_xlabel(xlabel) for n in range(subplot[1])]
+        [ax[n,0].set_ylabel(ylabel) for n in range(subplot[0])]
         f.subplots_adjust(hspace=0.10)
         f.subplots_adjust(wspace=0.10)
 

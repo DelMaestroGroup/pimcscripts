@@ -1,6 +1,21 @@
 Script Changes
 ==============
 
+## 2026-12-18 v0.10.3
+
+- Restored estimator labels in `pimcplot.py`, `plotbin.py`,
+  `plot_scalar_estimator.py`, and `plot_vector_estimator.py` using
+  `description.get_desc()`. Updated colormap selection for Matplotlib 3.11
+  and scalar formatting for NumPy 2.5.
+- Fixed the running mean in `pimcplot.py` to include the first measurement
+  after `--skip`. The printed mean and binned uncertainty are unchanged.
+- `plotbin.py --scale` now plots each run at its own binning levels. When
+  averaging runs of unequal length, `plotbin.py` uses only the levels shared
+  by all runs, eliminating zero padding.
+- Fixed default legends for multiple scalar files and axis labels for vector
+  estimators such as `lineardensity`. Vector subplots now use integer indices
+  and the uncertainties for each curve.
+
 ## 2026-12-03 v0.10.2
 
 - `clusterinfo.py` now accepts `--partition` as well as a positional partition
